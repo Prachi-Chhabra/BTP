@@ -12,7 +12,7 @@ dataset:
 data:
   image_size: 256
   patch_size: 16
-  num_workers: 4
+  num_workers: 2
 
 # Model
 model:
@@ -26,7 +26,7 @@ model:
 training:
   device: auto
   epochs: 40
-  batch_size: 32
+  batch_size: 8
   grad_accum_steps: 2   # effective batch = 64
   amp: true
   optimizer: AdamW
@@ -51,3 +51,11 @@ logging:
   project_name: textok-flickr
   log_interval: 50
   log_images_interval: 500
+
+# Checkpointing
+checkpoints:
+  save_dir: "/content/drive/MyDrive/tex_tok_project/outputs/checkpoints/flickr"
+  save_interval_steps: 1000   # save every N steps
+  save_interval_epochs: 1     # and also every epoch
+  resume: true                # auto-resume from latest in save_dir
+  resume_path: null           # or set an explicit path to a .pth file

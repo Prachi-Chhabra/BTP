@@ -319,3 +319,11 @@ logging:
 evaluation:
   eval_every: 5  # Evaluate every N epochs
   num_eval_samples: 16  # Number of samples to visualize
+
+# Checkpointing
+checkpoints:
+  save_dir: "outputs/checkpoints/flickr"
+  save_interval_steps: 1000
+  save_interval_epochs: 1
+  resume: true
+  resume_path: null

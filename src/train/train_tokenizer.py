@@ -1,4 +1,6 @@
 import os
+import glob
+from typing import Optional, Any
 import torch
 import torch.optim as optim
 from torch.utils.data import DataLoader
@@ -133,21 +135,112 @@ def setup_optimizer_and_loss(models: nn.ModuleDict, config: dict):
     
     return loss_fn, optimizer_g, optimizer_d, scheduler_g
 
-def save_checkpoint(epoch, models, optimizer, config):
-    """Saves a model checkpoint."""
-    save_dir = config['checkpoints']['save_dir']
+def save_checkpoint(epoch: int,
+                    global_step: int,
+                    models: nn.ModuleDict,
+                    optimizer_g: torch.optim.Optimizer,
+                    config: dict,
+                    optimizer_d: Optional[torch.optim.Optimizer] = None,
+                    scheduler_g: Optional[Any] = None,
+                    scaler: Optional[GradScaler] = None,
+                    loss_fn: Optional[nn.Module] = None):
+    """Save full training checkpoint to disk."""
+    ckpt_cfg = config.get('checkpoints', {})
+    save_dir = ckpt_cfg.get('save_dir', os.path.join('outputs', 'checkpoints', 'default'))
     os.makedirs(save_dir, exist_ok=True)
-    
+
+    # Discriminator state (if present inside loss_fn)
+    d_state = None
+    if loss_fn is not None:
+        get_disc = getattr(loss_fn, 'get_discriminator', None)
+        if callable(get_disc):
+            disc = get_disc()
+            if disc is not None:
+                d_state = disc.state_dict()  # type: ignore[attr-defined]
+
     state = {
         'epoch': epoch,
-        'tokenizer_state_dict': models.tokenizer.state_dict(),
-        'detokenizer_state_dict': models.detokenizer.state_dict(),
-        'optimizer_g_state_dict': optimizer.state_dict(),
-        'config': config
+        'global_step': global_step,
+        'models': {
+            'tokenizer': models['tokenizer'].state_dict(),
+            'detokenizer': models['detokenizer'].state_dict(),
+        },
+        'optimizer_g': optimizer_g.state_dict(),
+        'optimizer_d': optimizer_d.state_dict() if optimizer_d is not None else None,
+    'scheduler_g': scheduler_g.state_dict() if (scheduler_g is not None and hasattr(scheduler_g, 'state_dict')) else None,
+        'scaler': scaler.state_dict() if (scaler is not None and scaler.is_enabled()) else None,
+        'discriminator': d_state,
+        'config': config,
     }
-    
-    torch.save(state, f"{save_dir}/textok_epoch_{epoch}.pth")
-    print(f"Checkpoint saved to {save_dir}/textok_epoch_{epoch}.pth")
+
+    filename = os.path.join(save_dir, f"textok_step{global_step}_epoch{epoch}.pth")
+    torch.save(state, filename)
+    # Also save/update a 'latest' pointer for easy resume
+    latest = os.path.join(save_dir, 'latest.pth')
+    try:
+        torch.save(state, latest)
+    except Exception:
+        pass
+    print(f"Checkpoint saved: {filename}")
+
+
+def _find_latest_checkpoint(save_dir: str) -> Optional[str]:
+    pattern = os.path.join(save_dir, '*.pth')
+    files = glob.glob(pattern)
+    if not files:
+        return None
+    # Sort by modified time (newest first)
+    files.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+    return files[0]
+
+
+def load_checkpoint(ckpt_path: str,
+                    models: nn.ModuleDict,
+                    optimizer_g: torch.optim.Optimizer,
+                    optimizer_d: Optional[torch.optim.Optimizer] = None,
+                    scheduler_g: Optional[Any] = None,
+                    scaler: Optional[GradScaler] = None,
+                    loss_fn: Optional[nn.Module] = None):
+    """Load training state from a checkpoint file.
+
+    Returns: (start_epoch, global_step)
+    """
+    if ckpt_path is None or not os.path.isfile(ckpt_path):
+        return 0, 0
+
+    checkpoint = torch.load(ckpt_path, map_location=DEVICE)
+    # Models
+    models['tokenizer'].load_state_dict(checkpoint['models']['tokenizer'])
+    models['detokenizer'].load_state_dict(checkpoint['models']['detokenizer'])
+
+    # Optimizers / Scheduler / Scaler
+    if 'optimizer_g' in checkpoint and checkpoint['optimizer_g'] is not None:
+        optimizer_g.load_state_dict(checkpoint['optimizer_g'])
+    if optimizer_d is not None and checkpoint.get('optimizer_d') is not None:
+        optimizer_d.load_state_dict(checkpoint['optimizer_d'])
+    if scheduler_g is not None and checkpoint.get('scheduler_g') is not None and hasattr(scheduler_g, 'load_state_dict'):
+        try:
+            scheduler_g.load_state_dict(checkpoint['scheduler_g'])
+        except Exception:
+            pass
+    if scaler is not None and checkpoint.get('scaler') is not None and scaler.is_enabled():
+        try:
+            scaler.load_state_dict(checkpoint['scaler'])
+        except Exception:
+            pass
+
+    # Discriminator (inside loss_fn)
+    if loss_fn is not None:
+        get_disc = getattr(loss_fn, 'get_discriminator', None)
+        if callable(get_disc):
+            discriminator = get_disc()
+            if discriminator is not None and checkpoint.get('discriminator') is not None:
+                discriminator.load_state_dict(checkpoint['discriminator'])  # type: ignore[attr-defined]
+
+    start_epoch = int(checkpoint.get('epoch', 0))
+    global_step = int(checkpoint.get('global_step', 0))
+    print(f"Loaded checkpoint from {ckpt_path} (epoch={start_epoch}, step={global_step})")
+    return start_epoch, global_step
 
 
 def main():
@@ -163,13 +256,28 @@ def main():
     # Watch models with logger (W&B)
     logger.watch([models['tokenizer'], models['detokenizer']])
     
+    # Checkpoint settings
+    ckpt_cfg = config.get('checkpoints', {})
+    save_dir = ckpt_cfg.get('save_dir', os.path.join('outputs', 'checkpoints', 'default'))
+    save_every_steps = int(ckpt_cfg.get('save_interval_steps', 1000))
+    save_every_epochs = int(ckpt_cfg.get('save_interval_epochs', 1))
+    resume = bool(ckpt_cfg.get('resume', True))
+    resume_path = ckpt_cfg.get('resume_path', None)
+
     global_step = 0
     use_amp = (DEVICE == 'cuda') and bool(config.get('training', {}).get('amp', True))
     grad_accum_steps = int(config.get('training', {}).get('grad_accum_steps', 1))
     scaler = GradScaler(enabled=use_amp)
     
+    # Optionally resume
+    start_epoch = 0
+    if resume:
+        auto_path = resume_path or _find_latest_checkpoint(save_dir)
+        if auto_path:
+            start_epoch, global_step = load_checkpoint(auto_path, models, optimizer_g, optimizer_d, scheduler_g, scaler, loss_fn)
+
     print("Starting training...")
-    for epoch in range(config['training']['epochs']):
+    for epoch in range(start_epoch, config['training']['epochs']):
         models['tokenizer'].train()
         models['detokenizer'].train()
         
@@ -243,13 +351,21 @@ def main():
                 )
             
             global_step += 1
+
+            # Periodic checkpoint save by steps
+            if save_every_steps > 0 and (global_step % save_every_steps == 0):
+                save_checkpoint(epoch + 1, global_step, models, optimizer_g, config,
+                                optimizer_d=optimizer_d, scheduler_g=scheduler_g,
+                                scaler=scaler, loss_fn=loss_fn)
             
         if scheduler_g:
             scheduler_g.step()
         
-        # --- Save Checkpoint ---
-        if (epoch + 1) % config['checkpoints']['save_interval_epochs'] == 0:
-            save_checkpoint(epoch + 1, models, optimizer_g, config)
+        # --- Save Checkpoint by epochs ---
+        if save_every_epochs > 0 and ((epoch + 1) % save_every_epochs == 0):
+            save_checkpoint(epoch + 1, global_step, models, optimizer_g, config,
+                            optimizer_d=optimizer_d, scheduler_g=scheduler_g,
+                            scaler=scaler, loss_fn=loss_fn)
             
     logger.close()
     print("Training complete.")

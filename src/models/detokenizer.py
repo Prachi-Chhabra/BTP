@@ -110,13 +110,18 @@ class TexTokDetokenizer(nn.Module):
         combined_mask = torch.cat([patch_mask, image_token_mask, text_mask], dim=1)
 
         # Pass through the ViT transformer encoder
-        # Note: ViTEncoder from HuggingFace does not accept attention_mask
-        transformer_output = self.transformer(
-            hidden_states=combined_tokens,
-            return_dict=True
-        )
+        # Some transformer versions' ViTEncoder forward only accepts hidden_states.
+        # Call minimally and normalize outputs.
+        transformer_output = self.transformer(combined_tokens)
         
-        output_states = transformer_output.last_hidden_state
+        # Normalize output across transformer versions
+        if isinstance(transformer_output, tuple):
+            output_states = transformer_output[0]
+        elif hasattr(transformer_output, 'last_hidden_state'):
+            output_states = transformer_output.last_hidden_state
+        else:
+            # Assume the encoder returned the hidden states tensor directly
+            output_states = transformer_output
         
         # Extract the states corresponding to the learnable patch tokens
         # These are the first 'num_patches' tokens
