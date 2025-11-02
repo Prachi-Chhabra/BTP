@@ -1,0 +1,15 @@
+# configs/smoke_test.yaml
+imports:
+  - local_imagenet.yaml # Use our 100-sample dataset config
+  - train_tokenizer.yaml # Inherit base training settings
+
+# Override for a quick smoke test
+training:
+  batch_size: 4   # Small batch size to be safe
+  epochs: 1       # Run for only one epoch
+  # We'll also limit the number of steps in the script directly
+
+logging:
+  provider: "tensorboard" # Use tensorboard for local logging, no wandb login needed
+  log_interval: 1
+  log_images_interval: 2

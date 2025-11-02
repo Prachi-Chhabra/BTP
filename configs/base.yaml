@@ -1,0 +1,23 @@
+# Base configuration for paths and model names
+data:
+  # IMPORTANT: Update this path
+  path: "C:/Users/prach/OneDrive/Desktop/BTP/tex_tok_project/datasets" 
+  captions_path: "data/captions/imagenet_captions_sample100.json"
+  image_size: 256
+  patch_size: 16 # Must match ViT
+  num_workers: 8
+
+model:
+  # ViT backbone for tokenizer & detokenizer
+  vit_model_name: "google/vit-base-patch16-224" 
+  # T5 text encoder (frozen)
+  text_encoder_name: "google/flan-t5-base" 
+  
+  # TexTok specific params
+  tokenizer:
+    num_image_tokens: 64 # Number of latent image tokens (N)
+    output_dim: 8       # Dimension of final image tokens (d)
+  
+  # BLIP captioner for data prep
+  captioner:
+    name: "Salesforce/blip-image-captioning-base"

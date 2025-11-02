@@ -1,0 +1,25 @@
+name: textok
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+  - huggingface
+dependencies:
+  - python=3.10
+  - pip
+  - pytorch::pytorch
+  - pytorch::torchvision
+  - pytorch::pytorch-cuda=11.8 # Adjust to your CUDA version
+  - huggingface::transformers
+  - huggingface::datasets
+  #- huggingface::diffusers
+  - conda-forge::pyyaml
+  - conda-forge::tqdm
+  - conda-forge::wandb
+  - conda-forge::tensorboard
+  - conda-forge::scikit-image
+  - conda-forge::einops
+  - pip:
+    - lpips
+    - torch-fidelity
+    - diffusers

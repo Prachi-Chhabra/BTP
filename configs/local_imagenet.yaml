@@ -1,0 +1,7 @@
+imports:
+  - base.yaml
+
+data:
+  path: "C:/Users/prach/OneDrive/Desktop/BTP/tex_tok_project/datasets"
+  captions_path: "data/captions/imagenet_captions_sample100.json"
+  num_workers: 4

@@ -1,0 +1,14 @@
+# Inherits from base.yaml
+imports:
+  - base.yaml
+
+# Config for evaluation script
+evaluation:
+  batch_size: 32
+  limit_batches: 50 # Limit number of batches for a quicker eval (set to -1 for full)
+  
+  # Metrics to compute
+  - "rfid"
+  - "psnr"
+  - "ssim"
+  - "lpips"

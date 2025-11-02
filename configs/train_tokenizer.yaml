@@ -1,0 +1,28 @@
+# Inherits from base.yaml
+imports:
+  - base.yaml
+
+# Override or add new configs for training
+training:
+  batch_size: 64
+  epochs: 100
+  lr: 1.0e-4
+  optimizer: "AdamW" # AdamW, Adam
+  scheduler: "CosineAnnealing" # "CosineAnnealing", "ReduceLROnPlateau", "None"
+  
+  # Toggles for loss components
+  losses:
+    l2_weight: 1.0         # Pixel-wise L2 (MSE) loss
+    perceptual_weight: 0.5 # LPIPS perceptual loss
+    gan_weight: 0.1        # GAN loss ENABLED (0.1 is a good starting value)
+    lecam_weight: 0.0      # Optional LeCAM regularization (stub)
+
+logging:
+  provider: "wandb" # "wandb" or "tensorboard"
+  project_name: "textok-autoencoder"
+  log_interval: 100     # Log losses every N steps
+  log_images_interval: 1000 # Log image reconstructions every N steps
+
+checkpoints:
+  save_dir: "checkpoints"
+  save_interval_epochs: 5

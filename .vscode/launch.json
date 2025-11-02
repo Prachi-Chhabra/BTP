@@ -1,0 +1,29 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug TexTok Training",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/src/train/train_tokenizer.py",
+            "console": "integratedTerminal",
+            "justMyCode": true,
+            "args": [
+                "--config",
+                "${workspaceFolder}/configs/train_tokenizer.yaml"
+            ]
+        },
+        {
+            "name": "Debug Caption Prep",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/scripts/prepare_captions.py",
+            "console": "integratedTerminal",
+            "justMyCode": true,
+            "args": [
+                "--config",
+                "${workspaceFolder}/configs/base.yaml"
+            ]
+        }
+    ]
+}

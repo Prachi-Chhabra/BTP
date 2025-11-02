@@ -1,0 +1,34 @@
+datasets/
+outputs/
+runs/
+
+# Python cache and notebooks
+__pycache__/
+.ipynb_checkpoints/
+
+# Checkpoints and weights
+*.pth
+*.pt
+*.ckpt
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Local envs and installers (do not version)
+.env
+venv/
+.envrc
+Miniconda*-Linux-*.sh
+Miniconda*-Windows-*.exe
+Miniconda*-MacOSX-*.sh
+
+# Logs
+*.log
+
+# TensorBoard
+.events*
+
+# IDE
+.vscode/
+.idea/

@@ -1,0 +1,53 @@
+# Clean Colab-ready config for training on Flickr30k
+
+# Dataset
+dataset:
+  name: flickr
+  images_dir: "/content/drive/MyDrive/tex_tok_project/datasets/flickr30k_images/flickr30k_images"
+  captions_dir: "/content/drive/MyDrive/tex_tok_project/datasets/flickr30k_images"
+  max_samples: null
+  image_size: 256
+
+# Data
+data:
+  image_size: 256
+  patch_size: 16
+  num_workers: 4
+
+# Model
+model:
+  vit_model_name: "google/vit-base-patch16-224"
+  text_encoder_name: "google/flan-t5-base"
+  tokenizer:
+    num_image_tokens: 64
+    output_dim: 8
+
+# Training
+training:
+  device: auto
+  epochs: 40
+  batch_size: 32
+  grad_accum_steps: 2   # effective batch = 64
+  amp: true
+  optimizer: AdamW
+  lr: 2.0e-4
+  scheduler:
+    name: CosineAnnealing
+    T_max: 40000    # approximate total steps; adjust
+    eta_min: 1.0e-6
+  losses:
+    reconstruction:
+      type: l1
+      weight: 1.0
+    perceptual:
+      model: alex
+      weight: 0.1
+    gan:
+      weight: 0.0   # phase 1: disable GAN; set 0.05 in phase 2
+
+# Logging
+logging:
+  provider: tensorboard
+  project_name: textok-flickr
+  log_interval: 50
+  log_images_interval: 500
