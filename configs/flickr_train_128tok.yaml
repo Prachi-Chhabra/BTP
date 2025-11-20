@@ -1,0 +1,74 @@
+# Configuration for training TexTok Tokenizer on Flickr Dataset - 128 Tokens
+dataset:
+  name: "flickr"
+  images_dir: "dataset/flickr30k_images/flickr30k_images"
+  captions_dir: "dataset/flickr30k_images"
+  max_samples: null
+  image_size: 256
+
+data:
+  image_size: 256
+  patch_size: 16
+  num_workers: 0
+
+model:
+  name: "textok_autoencoder"
+  vit_model_name: "google/vit-base-patch16-224"
+  text_encoder: "t5-base"
+  text_encoder_name: "google/flan-t5-base"
+  freeze_text_encoder: true
+  tokenizer:
+    model_name: "google/vit-base-patch16-224"
+    num_tokens: 128  # <-- 128 tokens (double the baseline)
+    num_image_tokens: 128
+    hidden_dim: 768
+    output_dim: 64
+  detokenizer:
+    hidden_dim: 768
+    num_layers: 6
+    num_heads: 8
+    mlp_dim: 2048
+    dropout: 0.1
+
+training:
+  epochs: 20
+  device: "auto"
+  optimizer: "Adam"
+  lr: 0.0001
+  scheduler:
+    name: "CosineAnnealing"
+    eta_min: 1e-6
+  batch_size: 8
+  losses:
+    perceptual:
+      weight: 1.0
+      model: "alex"
+    gan:
+      weight: 0.0
+      discriminator:
+        num_layers: 3
+    reconstruction:
+      type: "l1"
+      weight: 1.0
+
+logging:
+  provider: "tensorboard"
+  log_dir: "runs/flickr_128tok"  # <-- Separate log directory
+  log_every: 50
+  save_images_every: 1000
+
+checkpoints:
+  save_dir: "outputs/checkpoints/flickr_128tok"  # <-- Separate checkpoint directory
+  save_interval_steps: 1000
+  save_interval_epochs: 1
+  max_keep: 3
+  resume: false  # <-- Start fresh, don't resume
+  resume_path: null
+
+images:
+  output_dir: "outputs/images/flickr_128tok"  # <-- Separate images directory
+  num_samples: 8
+
+evaluation:
+  eval_every: 5
+  num_eval_samples: 16

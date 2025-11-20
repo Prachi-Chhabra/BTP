@@ -53,8 +53,16 @@ class FlickrCaptionDataset(Dataset):
 
     def _load_captions(self):
         """Load captions from text files or CSV."""
-        # Try to load from results.csv if it exists
+                        # Try to load from results.csv or captions.csv if it exists
         csv_path = os.path.join(self.captions_dir, 'results.csv')
+        if not os.path.exists(csv_path):
+            csv_path = os.path.join(self.captions_dir, 'captions.csv')
+
+        if not os.path.exists(csv_path):
+            csv_path = os.path.join(self.captions_dir, 'captions.csv')
+
+        if not os.path.exists(csv_path):
+            csv_path = os.path.join(self.captions_dir, 'captions.csv')
         if os.path.exists(csv_path):
             print(f"Loading captions from {csv_path}")
             with open(csv_path, 'r', encoding='utf-8') as f:

@@ -1,0 +1,16 @@
+# Evaluation config for 128-token model variant
+imports:
+  - flickr_train_128tok.yaml
+
+# Config for evaluation script
+evaluation:
+  batch_size: 32
+  limit_batches: 50
+  max_samples: null
+  
+  # Metrics to compute
+  metrics:
+    - "rfid"
+    - "psnr"
+    - "ssim"
+    - "lpips"

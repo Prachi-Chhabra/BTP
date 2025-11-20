@@ -5,6 +5,10 @@ from skimage.metrics import structural_similarity as ssim
 import numpy as np
 import lpips
 from torch_fidelity import calculate_metrics
+import torchvision
+import os
+import tempfile
+import shutil
 
 @torch.no_grad()
 def calculate_reconstruction_metrics(
@@ -66,29 +70,40 @@ def calculate_reconstruction_metrics(
             ))
             
     # --- Calculate rFID ---
-    # This requires saving images to disk or passing tensor lists
+    # torch-fidelity requires saving images to temp directories
     print("Calculating rFID... (This may take a while)")
     all_true_images = torch.cat(true_images_list, dim=0)
     all_rec_images = torch.cat(rec_images_list, dim=0)
     
-    # torch-fidelity expects [0, 255] uint8
-    all_true_images_uint8 = (all_true_images * 0.5 + 0.5).clamp(0, 1) * 255
-    all_rec_images_uint8 = (all_rec_images * 0.5 + 0.5).clamp(0, 1) * 255
+    # Create temporary directories for FID calculation
+    temp_dir = tempfile.mkdtemp()
+    true_dir = os.path.join(temp_dir, 'true')
+    rec_dir = os.path.join(temp_dir, 'rec')
+    os.makedirs(true_dir, exist_ok=True)
+    os.makedirs(rec_dir, exist_ok=True)
     
-    metrics = calculate_metrics(
-        input1_name="true",
-        input1_features_list=all_true_images_uint8,
-        input2_name="rec",
-        input2_features_list=all_rec_images_uint8,
-        cuda=True,
-        isc=False,
-        fid=True,
-        kid=False,
-        prc=False,
-        verbose=False,
-    )
+    # Save images to temp directories
+    for i in range(min(len(all_true_images), 1000)):  # Limit to 1000 for speed
+        true_img = (all_true_images[i] * 0.5 + 0.5).clamp(0, 1)
+        rec_img = (all_rec_images[i] * 0.5 + 0.5).clamp(0, 1)
+        torchvision.utils.save_image(true_img, os.path.join(true_dir, f'{i:05d}.png'))
+        torchvision.utils.save_image(rec_img, os.path.join(rec_dir, f'{i:05d}.png'))
     
-    rfid = metrics['frechet_inception_distance']
+    try:
+        metrics = calculate_metrics(
+            input1=true_dir,
+            input2=rec_dir,
+            cuda=True,
+            isc=False,
+            fid=True,
+            kid=False,
+            prc=False,
+            verbose=False,
+        )
+        rfid = metrics['frechet_inception_distance']
+    finally:
+        # Clean up temp directories
+        shutil.rmtree(temp_dir, ignore_errors=True)
     
     # --- Compile final results ---
     results = {
@@ -104,3 +119,45 @@ def calculate_generation_metrics():
     """Stub for Phase 2 generation metrics (FID, CLIP Score)."""
     print("Generation metrics (FID, CLIP Score) are for Phase 2 (generator).")
     return {"gFID": -1, "CLIPScore": -1}
+
+def save_reconstructed_images(dataloader, text_encoder, tokenizer, detokenizer, device, output_dir, num_images):
+    """Runs inference and saves a grid of original vs. reconstructed images."""
+    import os
+
+    images_saved = 0
+    pbar = tqdm(dataloader, desc="Generating Images")
+    for i, batch in enumerate(pbar):
+        if images_saved >= num_images:
+            break
+
+        images = batch['image'].to(device)
+        captions = batch['caption']
+        
+        with torch.no_grad():
+            text_embeds, text_mask = text_encoder(captions)
+            tokens = tokenizer(images, text_tokens=text_embeds, text_mask=text_mask)
+            recon_images = detokenizer(tokens, text_tokens=text_embeds, text_mask=text_mask)
+
+        # Save each image pair in the batch
+        for j in range(images.size(0)):
+            if images_saved < num_images:
+                original_img = images[j]
+                recon_img = recon_images[j]
+                
+                # Create a side-by-side image
+                grid = torchvision.utils.make_grid([original_img, recon_img], nrow=2, padding=2, normalize=True)
+                
+                save_path = os.path.join(output_dir, f"recon_{images_saved:04d}.png")
+                torchvision.utils.save_image(grid, save_path)
+                images_saved += 1
+
+def save_reconstruction_grid(originals, reconstructions, output_path):
+    """
+    Saves a grid of original and reconstructed images.
+    """
+    # Create a grid of images
+    grid = torch.cat([originals, reconstructions], dim=0)
+    grid = torchvision.utils.make_grid(grid, nrow=originals.size(0), normalize=True, scale_each=True)
+    
+    # Save the grid
+    torchvision.utils.save_image(grid, output_path)

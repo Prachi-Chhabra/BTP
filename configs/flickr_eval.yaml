@@ -1,0 +1,15 @@
+# Inherits from flickr_train.yaml to reuse dataset and model config
+imports:
+  - flickr_train.yaml
+
+# Config for evaluation script
+evaluation:
+  batch_size: 32
+  limit_batches: 50 # Limit number of batches for a quicker eval (set to -1 for full)
+  
+  # Metrics to compute
+  metrics:
+    - "rfid"
+    - "psnr"
+    - "ssim"
+    - "lpips"

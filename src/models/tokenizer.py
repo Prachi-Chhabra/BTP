@@ -11,7 +11,6 @@ class TexTokTokenizer(nn.Module):
     a sequence of N compact image tokens.
     
     Architecture based on Figure 2 and Section 3.2 of the paper.
-   
     """
     def __init__(self,
                  vit_model_name: str,
@@ -33,9 +32,17 @@ class TexTokTokenizer(nn.Module):
         self.num_image_tokens = num_image_tokens
         
         # N randomly-initialized learnable image tokens (L)
+        # Scaled by 0.02 for better initialization stability
         self.learnable_image_tokens = nn.Parameter(
-            torch.randn(1, num_image_tokens, self.hidden_dim)
+            torch.randn(1, num_image_tokens, self.hidden_dim) * 0.02
         )
+        
+        # --- CRITICAL FIX: Learnable Positional Embeddings for Output Tokens ---
+        # This gives each of the N tokens a unique identity so they don't collapse
+        self.token_pos_embed = nn.Parameter(
+            torch.randn(1, num_image_tokens, self.hidden_dim) * 0.02
+        )
+        # -----------------------------------------------------------------------
         
         # Linear projection for text tokens (T)
         self.text_projection = nn.Linear(text_hidden_dim, self.hidden_dim)
@@ -62,11 +69,16 @@ class TexTokTokenizer(nn.Module):
         patch_tokens = self.patch_embed(image)
         
         # Add position embeddings (skipping the [CLS] token)
-        patch_tokens = patch_tokens + self.pos_embed[:, 1:, :] #
+        patch_tokens = patch_tokens + self.pos_embed[:, 1:, :] 
         
         # 2. Learnable Image Tokens (L)
         # (1, N, D) -> (B, N, D)
         learnable_tokens = repeat(self.learnable_image_tokens, '1 n d -> b n d', b=batch_size)
+        
+        # --- CRITICAL FIX: Add unique position embeddings to the learnable tokens ---
+        # This ensures Token #1 learns something different from Token #2
+        learnable_tokens = learnable_tokens + self.token_pos_embed
+        # --------------------------------------------------------------------------
         
         # 3. Text Tokens (T)
         # (B, seq_len, text_dim) -> (B, seq_len, D)
@@ -87,8 +99,6 @@ class TexTokTokenizer(nn.Module):
         combined_mask = torch.cat([patch_mask, learnable_mask, text_mask], dim=1)
         
         # Pass through the ViT transformer encoder
-        # Some transformer versions' ViTEncoder forward only accepts hidden_states.
-        # Call minimally and normalize outputs.
         transformer_output = self.transformer(combined_tokens)
         
         # Normalize output across transformer versions
@@ -97,7 +107,6 @@ class TexTokTokenizer(nn.Module):
         elif hasattr(transformer_output, 'last_hidden_state'):
             output_states = transformer_output.last_hidden_state
         else:
-            # Assume the encoder returned the hidden states tensor directly
             output_states = transformer_output
         
         # Extract the states corresponding to the learnable image tokens

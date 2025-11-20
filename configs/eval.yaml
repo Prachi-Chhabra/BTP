@@ -8,7 +8,8 @@ evaluation:
   limit_batches: 50 # Limit number of batches for a quicker eval (set to -1 for full)
   
   # Metrics to compute
-  - "rfid"
-  - "psnr"
-  - "ssim"
-  - "lpips"
+  metrics:
+    - "rfid"
+    - "psnr"
+    - "ssim"
+    - "lpips"

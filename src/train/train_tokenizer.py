@@ -7,6 +7,7 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 import torch.nn as nn
 from torch.cuda.amp import autocast, GradScaler
+import torchvision.utils as vutils  # For saving image files
 
 from ..utils.config import get_config_from_args
 from ..utils.logging import Logger
@@ -129,7 +130,9 @@ def setup_optimizer_and_loss(models: nn.ModuleDict, config: dict):
     scheduler_g = None
     sched_cfg = config['training'].get('scheduler')
     if isinstance(sched_cfg, dict) and (sched_cfg.get('name') == 'CosineAnnealing'):
+        # --- FIX: T_max now read from config, but defaults to epochs ---
         T_max = int(sched_cfg.get('T_max', config['training'].get('epochs', 100)))
+        # -----------------------------------------------------------------
         eta_min = float(sched_cfg.get('eta_min', 1e-6))
         scheduler_g = optim.lr_scheduler.CosineAnnealingLR(optimizer_g, T_max=T_max, eta_min=eta_min)
     
@@ -182,6 +185,19 @@ def save_checkpoint(epoch: int,
     except Exception:
         pass
     print(f"Checkpoint saved: {filename}")
+    
+    # Keep only the last 3 checkpoints to save disk space
+    max_checkpoints = ckpt_cfg.get('max_keep', 3)
+    if max_checkpoints > 0:
+        pattern = os.path.join(save_dir, 'textok_step*.pth')
+        ckpt_files = sorted(glob.glob(pattern), key=os.path.getmtime, reverse=True)
+        # Remove old checkpoints (keep the newest max_checkpoints)
+        for old_ckpt in ckpt_files[max_checkpoints:]:
+            try:
+                os.remove(old_ckpt)
+                print(f"Removed old checkpoint: {old_ckpt}")
+            except Exception as e:
+                print(f"Failed to remove {old_ckpt}: {e}")
 
 
 def _find_latest_checkpoint(save_dir: str) -> Optional[str]:
@@ -277,6 +293,13 @@ def main():
             start_epoch, global_step = load_checkpoint(auto_path, models, optimizer_g, optimizer_d, scheduler_g, scaler, loss_fn)
 
     print("Starting training...")
+    
+    # --- ADDED: For epoch-level loss logging ---
+    loss_accumulator_g = 0.0
+    loss_accumulator_d = 0.0
+    steps_in_epoch = 0
+    # ------------------------------------------
+
     for epoch in range(start_epoch, config['training']['epochs']):
         models['tokenizer'].train()
         models['detokenizer'].train()
@@ -305,6 +328,10 @@ def main():
                 # 4. Calculate Generator Loss
                 g_loss, g_loss_dict = loss_fn(rec_image, image, is_generator_pass=True)
                 g_loss_scaled = g_loss / grad_accum_steps
+            
+            # --- ADDED: Accumulate G-loss ---
+            loss_accumulator_g += g_loss.item()
+            # ----------------------------------
 
             if use_amp:
                 scaler.scale(g_loss_scaled).backward()
@@ -325,6 +352,12 @@ def main():
                 with autocast(enabled=use_amp):
                     d_loss, d_loss_dict = loss_fn(rec_image, image, is_generator_pass=False)
                     d_loss_scaled = d_loss / grad_accum_steps
+                
+                # --- ADDED: Accumulate D-loss ---
+                if d_loss is not None: # d_loss might be 0 if GAN weight is 0
+                    loss_accumulator_d += d_loss.item()
+                # ----------------------------------
+
                 if use_amp:
                     scaler.scale(d_loss_scaled).backward()
                 else:
@@ -337,20 +370,57 @@ def main():
                 g_loss_dict.update(d_loss_dict) # Combine dicts for logging
             
             # --- Logging ---
+            # Step-level loss logging
             log_interval = int(config.get('logging', {}).get('log_interval', config.get('logging', {}).get('log_every', 100)))
             if global_step % log_interval == 0:
                 logger.log_metrics(g_loss_dict, step=global_step)
                 pbar.set_postfix(g_loss_dict)
             
-            log_images_interval = int(config.get('logging', {}).get('log_images_interval', config.get('logging', {}).get('save_images_every', 500)))
+            # Image logging (to TensorBoard) and saving (to disk)
+            log_images_interval = int(config.get('logging', {}).get('save_images_every', 500))
+            
             if log_images_interval > 0 and global_step % log_images_interval == 0:
+                
+                # 1. Log to TensorBoard (for the scrollbar)
                 logger.log_images(
                     tag="Reconstruction (True vs. Rec)",
                     images=[image[:8], rec_image[:8]],
                     step=global_step
                 )
+                
+                # 2. Save images to disk
+                # --- FIX: Read from 'images' config section ---
+                img_cfg = config.get('images', {})
+                save_dir = img_cfg.get('output_dir', None) # e.g., "outputs/images/flickr_4k"
+                # ------------------------------------------------
+                
+                if save_dir:
+                    save_path = os.path.join(save_dir, 'reconstructions')
+                    os.makedirs(save_path, exist_ok=True)
+                    
+                    # Denormalize from [-1, 1] to [0, 1] (assumes Tanh output)
+                    def denorm(x):
+                        return (x.clamp(-1, 1) + 1) / 2
+                        
+                    with torch.no_grad():
+                        num_samples = min(image.shape[0], 8) # Show 8 samples max
+                        originals = image[:num_samples]
+                        recons = rec_image[:num_samples]
+                        
+                        # Stack them: Row 1: Originals, Row 2: Reconstructions
+                        grid = torch.cat([originals, recons], dim=0)
+                        
+                        vutils.save_image(
+                            denorm(grid), 
+                            os.path.join(save_path, f"reconstruction_step_{global_step:06d}.png"),
+                            nrow=num_samples # This will put originals on top, recons below
+                        )
             
             global_step += 1
+            
+            # --- ADDED: Increment step counter ---
+            steps_in_epoch += 1
+            # -------------------------------------
 
             # Periodic checkpoint save by steps
             if save_every_steps > 0 and (global_step % save_every_steps == 0):
@@ -358,6 +428,21 @@ def main():
                                 optimizer_d=optimizer_d, scheduler_g=scheduler_g,
                                 scaler=scaler, loss_fn=loss_fn)
             
+        # --- ADDED: Log average epoch losses ---
+        if steps_in_epoch > 0:
+            avg_epoch_g_loss = loss_accumulator_g / steps_in_epoch
+            logger.log_metrics({"epoch/avg_generator_loss": avg_epoch_g_loss}, step=epoch + 1)
+            
+            if optimizer_d and loss_accumulator_d > 0:
+                avg_epoch_d_loss = loss_accumulator_d / steps_in_epoch
+                logger.log_metrics({"epoch/avg_discriminator_loss": avg_epoch_d_loss}, step=epoch + 1)
+
+        # Reset accumulators for next epoch
+        loss_accumulator_g = 0.0
+        loss_accumulator_d = 0.0
+        steps_in_epoch = 0
+        # ---------------------------------------
+
         if scheduler_g:
             scheduler_g.step()
         

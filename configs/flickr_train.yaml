@@ -1,39 +1,28 @@
 # Configuration for training TexTok Tokenizer on Flickr Dataset
-# This replaces the ImageNet-based training configs
-
-# Dataset Configuration
 dataset:
   name: "flickr"
-  images_dir: "datasets/flickr30k_images/flickr30k_images"  # Actual images are in nested folder
-  captions_dir: "datasets/flickr30k_images"  # Contains results.csv
-  max_samples: null  # Set to a number (e.g., 1000) for quick testing, null for all images
+  images_dir: "dataset/flickr30k_images/flickr30k_images"
+  captions_dir: "dataset/flickr30k_images"
+  max_samples: null
   image_size: 256
 
-# Data configuration (for compatibility with existing code)
 data:
   image_size: 256
-  patch_size: 16  # Must match ViT
-  num_workers: 0  # 0 for Windows, increase on Linux
-  
-# Model Configuration
+  patch_size: 16
+  num_workers: 0
+
 model:
   name: "textok_autoencoder"
-  # ViT backbone
   vit_model_name: "google/vit-base-patch16-224"
-  # Text encoder (frozen T5)
   text_encoder: "t5-base"
   text_encoder_name: "google/flan-t5-base"
   freeze_text_encoder: true
-  
-  # Tokenizer (ViT-based encoder)
   tokenizer:
     model_name: "google/vit-base-patch16-224"
-    num_tokens: 64  # Number of learnable tokens
-    num_image_tokens: 64  # Same as num_tokens
-    hidden_dim: 768  # ViT hidden dimension
-    output_dim: 8  # Dimension of final image tokens
-    
-  # Detokenizer (Transformer decoder)
+    num_tokens: 64
+    num_image_tokens: 64
+    hidden_dim: 768
+    output_dim: 64  # <-- CORRECT FIX
   detokenizer:
     hidden_dim: 768
     num_layers: 6
@@ -41,289 +30,46 @@ model:
     mlp_dim: 2048
     dropout: 0.1
 
-# Training Configuration
 training:
-  # Hardware
+  epochs: 20  # <-- SET TO 20 (as you suggested)
   device: "auto"
-  
-  # Optimizer and Scheduler
   optimizer: "Adam"
   lr: 0.0001
   scheduler:
     name: "CosineAnnealing"
-    T_max: 1000
+    # T_max removed: script will default to epochs (20), which is correct
     eta_min: 1e-6
-  
-  # Training loop
-  batch_size: 4 # Keep it small for smoke test
-  num_epochs: 100 # Not used in smoke test
-  
-  # Losses configuration
+  batch_size: 8
   losses:
-    # Perceptual Loss (LPIPS)
     perceptual:
-      weight: 0.1
-      model: "alex" # 'alex' or 'vgg'
-      
-    # Patch-based GAN
+      weight: 1.0
+      model: "alex"
     gan:
-      weight: 0.1
+      weight: 0.0
       discriminator:
         num_layers: 3
-        
-    # Reconstruction Loss
     reconstruction:
-      type: "l1" # 'l1' or 'mse'
+      type: "l1"
       weight: 1.0
-      
-    # Codebook Loss (for VQGAN) - not used in base model
-    codebook:
-      weight: 1.0
-      
-    # Feature Matching Loss
-    feature_matching:
-      weight: 10.0
-      
-# Logging
-logging:
-  provider: "tensorboard" # or "wandb"
-  log_dir: "runs/textok-flickr"
-  log_every_steps: 100
-  device: "auto"
-  
-  # Optimizer and Scheduler
-  optimizer: "Adam"
-  lr: 0.0001
-  scheduler:
-    name: "CosineAnnealing"
-    T_max: 1000
-    eta_min: 1e-6
-  
-  # Training loop
-  batch_size: 4 # Keep it small for smoke test
-  num_epochs: 100 # Not used in smoke test
-  
-  # Losses configuration
-  losses:
-    # Perceptual Loss (LPIPS)
-    perceptual:
-      weight: 0.1
-      model: "alex" # 'alex' or 'vgg'
-      
-    # Patch-based GAN
-    gan:
-      weight: 0.1
-      discriminator:
-        num_layers: 3
-        
-    # Reconstruction Loss
-    reconstruction:
-      type: "l1" # 'l1' or 'mse'
-      weight: 1.0
-      
-    # Codebook Loss (for VQGAN) - not used in base model
-    codebook:
-      weight: 1.0
-      
-    # Feature Matching Loss
-    feature_matching:
-      weight: 10.0
-      
-# Logging
-logging:
-  provider: "tensorboard" # or "wandb"
-  log_dir: "runs/textok-flickr"
-  log_every_steps: 100
-  device: "auto"
-  
-  # Optimizer and Scheduler
-  optimizer: "Adam"
-  lr: 0.0001
-  scheduler:
-    name: "CosineAnnealing"
-    T_max: 1000
-    eta_min: 1e-6
-  
-  # Training loop
-  batch_size: 4 # Keep it small for smoke test
-  num_epochs: 100 # Not used in smoke test
-  
-  # Losses configuration
-  losses:
-    # Perceptual Loss (LPIPS)
-    perceptual:
-      weight: 0.1
-      model: "alex" # 'alex' or 'vgg'
-      
-    # Patch-based GAN
-    gan:
-      weight: 0.1
-      discriminator:
-        num_layers: 3
-        
-    # Reconstruction Loss
-    reconstruction:
-      type: "l1" # 'l1' or 'mse'
-      weight: 1.0
-      
-    # Codebook Loss (for VQGAN) - not used in base model
-    codebook:
-      weight: 1.0
-      
-    # Feature Matching Loss
-    feature_matching:
-      weight: 10.0
-      
-# Logging
-logging:
-  provider: "tensorboard" # or "wandb"
-  log_dir: "runs/textok-flickr"
-  log_every_steps: 100
-  device: "auto"
-  
-  # Optimizer and Scheduler
-  optimizer: "Adam"
-  lr: 0.0001
-  scheduler:
-    name: "CosineAnnealing"
-    T_max: 1000
-    eta_min: 1e-6
-  
-  # Training loop
-  batch_size: 4 # Keep it small for smoke test
-  num_epochs: 100 # Not used in smoke test
-  
-  # Losses configuration
-  losses:
-    # Perceptual Loss (LPIPS)
-    perceptual:
-      weight: 0.1
-      model: "alex" # 'alex' or 'vgg'
-      
-    # Patch-based GAN
-    gan:
-      weight: 0.1
-      discriminator:
-        num_layers: 3
-        
-    # Reconstruction Loss
-    reconstruction:
-      type: "l1" # 'l1' or 'mse'
-      weight: 1.0
-      
-    # Codebook Loss (for VQGAN) - not used in base model
-    codebook:
-      weight: 1.0
-      
-    # Feature Matching Loss
-    feature_matching:
-      weight: 10.0
-      
-# Logging
-logging:
-  provider: "tensorboard" # or "wandb"
-  log_dir: "runs/textok-flickr"
-  log_every_steps: 100
-  device: "auto"
-  
-  # Optimizer and Scheduler
-  optimizer: "Adam"
-  lr: 0.0001
-  scheduler:
-    name: "CosineAnnealing"
-    T_max: 1000
-    eta_min: 1e-6
-  
-  # Training loop
-  batch_size: 4 # Keep it small for smoke test
-  num_epochs: 100 # Not used in smoke test
-  
-  # Losses configuration
-  losses:
-    # Perceptual Loss (LPIPS)
-    perceptual:
-      weight: 0.1
-      model: "alex" # 'alex' or 'vgg'
-      
-    # Patch-based GAN
-    gan:
-      weight: 0.1
-      discriminator:
-        num_layers: 3
-        
-    # Reconstruction Loss
-    reconstruction:
-      type: "l1" # 'l1' or 'mse'
-      weight: 1.0
-      
-    # Codebook Loss (for VQGAN) - not used in base model
-    codebook:
-      weight: 1.0
-      
-    # Feature Matching Loss
-    feature_matching:
-      weight: 10.0
-      
-# Logging
-logging:
-  provider: "tensorboard" # or "wandb"
-  log_dir: "runs/textok-flickr"
-  log_every_steps: 100
-  device: "cuda"  # Will fallback to CPU if CUDA not available
-  num_workers: 0  # 0 for Windows, increase on Linux
-  
-  # Batch and epochs
-  batch_size: 8  # Reduce if OOM errors occur
-  epochs: 100
-  
-  # Learning rates
-  learning_rate_g: 1.0e-4  # Generator (tokenizer + detokenizer)
-  learning_rate_d: 1.0e-4  # Discriminator
-  
-  # Optimization
-  beta1: 0.5
-  beta2: 0.999
-  weight_decay: 0.0
-  
-  # Gradient clipping
-  max_grad_norm: 1.0
-  
-  # Checkpointing
-  save_every: 10  # Save checkpoint every N epochs
-  checkpoint_dir: "outputs/checkpoints/flickr"
-  
-  # Loss Configuration
-  losses:
-    # L2 reconstruction loss
-    l2_weight: 1.0
-    
-    # Perceptual loss (LPIPS)
-    use_perceptual: true
-    perceptual_weight: 0.1
-    
-    # GAN loss
-    use_gan: true
-    gan_weight: 0.05
-  
-# Logging Configuration
-logging:
-  provider: "tensorboard"  # "wandb" or "tensorboard"
-  use_wandb: false  # Set to true if you have wandb configured
-  project_name: "textok-flickr"
-  log_every: 50  # Log every N iterations
-  save_images_every: 100  # Save reconstruction examples every N iterations
-  output_dir: "outputs/flickr"
-  tensorboard_dir: "runs/flickr"
 
-# Evaluation Configuration
-evaluation:
-  eval_every: 5  # Evaluate every N epochs
-  num_eval_samples: 16  # Number of samples to visualize
+logging:
+  provider: "tensorboard"
+  log_dir: "runs/textok-flickr"
+  log_every: 50
+  save_images_every: 1000  # Save reconstruction images to TensorBoard every 1000 steps
 
-# Checkpointing
 checkpoints:
-  save_dir: "outputs/checkpoints/flickr"
+  save_dir: "outputs/checkpoints/flickr_4k"
   save_interval_steps: 1000
   save_interval_epochs: 1
+  max_keep: 3  # Keep only the last 3 checkpoints to save disk space
   resume: true
   resume_path: null
+
+images:
+  output_dir: "outputs/images/flickr_4k"
+  num_samples: 8
+
+evaluation:
+  eval_every: 5
+  num_eval_samples: 16

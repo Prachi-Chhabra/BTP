@@ -32,11 +32,20 @@ class TexTokDetokenizer(nn.Module):
 
         self.patch_size = patch_size
         self.image_size = image_size
+        self.num_image_tokens = num_image_tokens # Store N
         
         # hw learnable patch tokens (P')
+        # --- FIX: Scaled initialization for stability ---
         self.learnable_patch_tokens = nn.Parameter(
-            torch.randn(1, self.num_patches, self.hidden_dim)
+            torch.randn(1, self.num_patches, self.hidden_dim) * 0.02
         )
+        
+        # --- FIX: Add positional embeddings for the N image tokens (Z) ---
+        # These give the N input tokens a unique identity for the decoder
+        self.token_pos_embed = nn.Parameter(
+            torch.randn(1, num_image_tokens, self.hidden_dim) * 0.02
+        )
+        # ---------------------------------------------------------------
         
         # Linear projection for image tokens (Z)
         self.image_token_projection = nn.Linear(image_token_dim, self.hidden_dim)
@@ -48,6 +57,17 @@ class TexTokDetokenizer(nn.Module):
         patch_dim = 3 * self.patch_size * self.patch_size
         self.output_projection = nn.Linear(self.hidden_dim, patch_dim)
 
+        # --- FIX: Initialize projection layers for stability ---
+        self._init_weights()
+        # -----------------------------------------------------
+
+    def _init_weights(self):
+        """Initialize projection layers."""
+        for layer in [self.image_token_projection, self.text_projection, self.output_projection]:
+            nn.init.normal_(layer.weight, std=0.02)
+            if layer.bias is not None:
+                nn.init.constant_(layer.bias, 0)
+
     def unpatchify(self, patch_tokens: torch.Tensor) -> torch.Tensor:
         """
         Converts a sequence of patch tokens back into an image.
@@ -58,7 +78,7 @@ class TexTokDetokenizer(nn.Module):
         Returns:
             image: (B, 3, H, W)
         """
-        # (B, num_patches, 3 * P * P) -> (B, num_patches, 3, P, P)
+        # (B, num_patches, 3 * P * P) -> (B, 3, H, W)
         patches = rearrange(
             patch_tokens, 
             'b (h w) (c p1 p2) -> b c (h p1) (w p2)',
@@ -86,11 +106,17 @@ class TexTokDetokenizer(nn.Module):
         # (1, hw, D) -> (B, hw, D)
         learnable_tokens = repeat(self.learnable_patch_tokens, '1 n d -> b n d', b=batch_size)
         # Add position embeddings (skipping the [CLS] token)
-        learnable_tokens = learnable_tokens + self.pos_embed[:, 1:, :] #
+        # These are the *pixel-space* positional embeddings
+        learnable_tokens = learnable_tokens + self.pos_embed[:, 1:, :] 
         
         # 2. Image Tokens (Z)
         # (B, N, d) -> (B, N, D)
         proj_image_tokens = self.image_token_projection(image_tokens)
+        
+        # --- FIX: Add positional embeddings to the image tokens (Z) ---
+        # This allows the transformer to learn "Z-token[i] maps to Patch-token[i]"
+        proj_image_tokens = proj_image_tokens + self.token_pos_embed
+        # ------------------------------------------------------------
         
         # 3. Text Tokens (T')
         # (B, seq_len, text_dim) -> (B, seq_len, D)
@@ -100,7 +126,7 @@ class TexTokDetokenizer(nn.Module):
         # (B, hw) - all 1s
         patch_mask = torch.ones(batch_size, self.num_patches, device=image_tokens.device)
         # (B, N) - all 1s
-        image_token_mask = torch.ones(batch_size, image_tokens.shape[1], device=image_tokens.device)
+        image_token_mask = torch.ones(batch_size, self.num_image_tokens, device=image_tokens.device)
         
         # Concatenate all tokens and masks
         # (B, hw + N + seq_len, D)
@@ -110,8 +136,6 @@ class TexTokDetokenizer(nn.Module):
         combined_mask = torch.cat([patch_mask, image_token_mask, text_mask], dim=1)
 
         # Pass through the ViT transformer encoder
-        # Some transformer versions' ViTEncoder forward only accepts hidden_states.
-        # Call minimally and normalize outputs.
         transformer_output = self.transformer(combined_tokens)
         
         # Normalize output across transformer versions

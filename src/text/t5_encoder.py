@@ -13,8 +13,8 @@ class FrozenT5Encoder(nn.Module):
     """
     def __init__(self, model_name: str = 'google/flan-t5-base', device: str = 'cuda'):
         super().__init__()
-        self.tokenizer = T5Tokenizer.from_pretrained(model_name)
-        self.model = T5EncoderModel.from_pretrained(model_name)
+        self.tokenizer = T5Tokenizer.from_pretrained(model_name, local_files_only=True)
+        self.model = T5EncoderModel.from_pretrained(model_name, local_files_only=True)
         self.device = device
         
         # Freeze the model parameters
