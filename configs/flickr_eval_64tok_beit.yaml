@@ -1,0 +1,17 @@
+# This config inherits from the 64-token BEiT training config to ensure
+# the model architecture is correctly loaded for evaluation.
+imports:
+  - flickr_train_64tok_beit.yaml
+
+evaluation:
+  batch_size: 32
+  limit_batches: 50
+  max_samples: null
+  output_dir: "outputs/eval/64_tokens_beit"
+
+  # Metrics to compute
+  metrics:
+    - "rfid"
+    - "psnr"
+    - "ssim"
+    - "lpips"

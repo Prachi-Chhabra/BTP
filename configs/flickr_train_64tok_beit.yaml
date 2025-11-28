@@ -1,0 +1,76 @@
+# Configuration for training TexTok Tokenizer on Flickr Dataset
+# Backbone: microsoft/beit-base-patch16-224-pt22k-ft22k
+# Tokens: 64
+dataset:
+  name: "flickr"
+  images_dir: "dataset/flickr30k_images/flickr30k_images"
+  captions_dir: "dataset/flickr30k_images"
+  max_samples: null
+  image_size: 256
+
+data:
+  image_size: 256
+  patch_size: 16
+  num_workers: 0
+
+model:
+  name: "textok_autoencoder"
+  vit_model_name: "microsoft/beit-base-patch16-224-pt22k-ft22k"    # <-- Using BEiT backbone
+  text_encoder: "t5-base"
+  text_encoder_name: "google/flan-t5-base"
+  freeze_text_encoder: true
+  tokenizer:
+    model_name: "microsoft/beit-base-patch16-224-pt22k-ft22k"      # <-- Using BEiT backbone
+    num_tokens: 64
+    num_image_tokens: 256
+    hidden_dim: 768
+    output_dim: 64
+  detokenizer:
+    hidden_dim: 768
+    num_layers: 6
+    num_heads: 8
+    mlp_dim: 2048
+    dropout: 0.1
+
+training:
+  epochs: 20
+  device: "auto"
+  optimizer: "Adam"
+  lr: 0.0001
+  scheduler:
+    name: "CosineAnnealing"
+    eta_min: 1e-6
+  batch_size: 8
+  losses:
+    perceptual:
+      weight: 1.0
+      model: "alex"
+    gan:
+      weight: 0.0
+      discriminator:
+        num_layers: 3
+    reconstruction:
+      type: "l1"
+      weight: 1.0
+
+logging:
+  provider: "tensorboard"
+  log_dir: "runs/flickr_64tok_beit"  # <-- Separate log directory for BEiT run
+  log_every: 50
+  save_images_every: 1000
+
+checkpoints:
+  save_dir: "outputs/checkpoints/flickr_64tok_beit"  # <-- Separate checkpoint directory
+  save_interval_steps: 1000
+  save_interval_epochs: 1
+  max_keep: 3
+  resume: false
+  resume_path: null
+
+images:
+  output_dir: "outputs/images/flickr_64tok_beit"  # <-- Separate images directory
+  num_samples: 8
+
+evaluation:
+  eval_every: 5
+  num_eval_samples: 16

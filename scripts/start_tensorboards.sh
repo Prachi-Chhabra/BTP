@@ -33,6 +33,14 @@ echo "Starting TensorBoard for 128 tokens on port 6008..."
 tensorboard --logdir runs/flickr_128tok --port 6008 --bind_all > /dev/null 2>&1 &
 echo "  ✓ 128 tokens: http://localhost:6008"
 
+echo "Starting TensorBoard for 256 tokens on port 6009..."
+tensorboard --logdir runs/flickr_64tok_mae --port 6009 --bind_all > /dev/null 2>&1 &
+echo "  ✓ 256 tokens: http://localhost:6009"
+
+echo "Starting TensorBoard for 256 tokens on port 6009..."
+tensorboard --logdir runs/flickr_64tok_beit --port 6010 --bind_all > /dev/null 2>&1 &
+echo "  ✓ 256 tokens: http://localhost:6009"
+
 echo ""
 echo "=============================================="
 echo "All TensorBoard instances started!"

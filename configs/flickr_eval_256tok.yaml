@@ -1,0 +1,12 @@
+# This config inherits from the 256-token training config to ensure
+# the model architecture (especially num_tokens) is correctly loaded.
+imports:
+  - flickr_train_256tok.yaml
+
+evaluation:
+  batch_size: 32
+  # You can limit the number of batches for a quicker evaluation run
+  # by uncommenting the line below.
+  limit_batches: 50
+  max_samples: null # Set to a number to limit total images, e.g., 1000
+  output_dir: "outputs/eval/256_tokens"

@@ -20,7 +20,7 @@ model:
   tokenizer:
     model_name: "google/vit-base-patch16-224"
     num_tokens: 128  # <-- 128 tokens (double the baseline)
-    num_image_tokens: 128
+    num_image_tokens: 256
     hidden_dim: 768
     output_dim: 64
   detokenizer:
